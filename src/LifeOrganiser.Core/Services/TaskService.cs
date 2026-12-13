@@ -15,6 +15,9 @@ public sealed record TodaySnapshot(
     int NewThoughts,
     IReadOnlyList<RecurringSection> Sections);
 
+/// <summary>What the search page found: tasks of every kind (to-buy items included) and thoughts.</summary>
+public sealed record SearchResults(IReadOnlyList<TaskItem> Tasks, IReadOnlyList<Thought> Thoughts);
+
 /// <summary>
 /// All reads and writes go through here. Each call opens a short-lived DbContext,
 /// which is the usual EF Core pattern and keeps things simple for a small local database.
@@ -507,6 +510,46 @@ public class TaskService
     {
         using var db = _db();
         return db.Completions.AsNoTracking().OrderBy(c => c.CompletedAt).ToList();
+    }
+
+    // ---------- Search ----------
+
+    /// <summary>
+    /// Everything whose name (or to-buy notes, or thought text) contains <paramref name="query"/>, ignoring case.
+    /// Done one-offs, bought items and thoughts you're done with only come back when <paramref name="includeDone"/> is set.
+    /// </summary>
+    public SearchResults Search(string query, bool includeDone)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return new SearchResults([], []);
+        var pattern = SearchText.LikePattern(query);
+        using var db = _db();
+
+        var tasks = db.Tasks.AsNoTracking()
+            .Where(t => EF.Functions.Like(t.Title, pattern, "\\")
+                     || (t.Kind == TaskKind.ToBuy && t.Notes != null && EF.Functions.Like(t.Notes, pattern, "\\")));
+        if (!includeDone) tasks = tasks.Where(t => t.CompletedAt == null);
+
+        var thoughts = db.Thoughts.AsNoTracking().Where(t => EF.Functions.Like(t.Text, pattern, "\\"));
+        if (!includeDone) thoughts = thoughts.Where(t => t.Status != ThoughtStatus.Dismissed);
+
+        // Not-done first, then by kind (recurring, routines, one-offs, to buy), then A to Z.
+        var taskList = tasks.ToList()
+            .OrderBy(t => t.CompletedAt is not null)
+            .ThenBy(t => t.Kind switch { TaskKind.Recurring => 0, TaskKind.RoutineStep => 1, TaskKind.OneOff => 2, _ => 3 })
+            .ThenBy(t => t.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        var thoughtList = thoughts.ToList()
+            .OrderBy(t => t.Status == ThoughtStatus.Dismissed)
+            .ThenByDescending(t => t.CreatedAt)
+            .ToList();
+        return new SearchResults(taskList, thoughtList);
+    }
+
+    /// <summary>Ids of tasks that have at least one saved tick, so search can offer "History".</summary>
+    public HashSet<int> TaskIdsWithHistory()
+    {
+        using var db = _db();
+        return db.Completions.Select(c => c.TaskId).Distinct().ToHashSet();
     }
 
     // ---------- Thoughts ----------

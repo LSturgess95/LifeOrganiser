@@ -13,6 +13,7 @@
     <SolidColorBrush x:Key="Accent" Color="#5B8DEF"/>
     <SolidColorBrush x:Key="AccentText" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="AccentHeading" Color="#8FB2FF"/>
+    <SolidColorBrush x:Key="SearchHitBg" Color="#3A4A6B"/>
     <SolidColorBrush x:Key="NavSelectedBg" Color="#26324A"/>
     <SolidColorBrush x:Key="Overdue" Color="#F5A065"/>
     <SolidColorBrush x:Key="OverdueBg" Color="#3A2A20"/>

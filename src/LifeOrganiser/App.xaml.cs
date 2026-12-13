@@ -54,13 +54,15 @@ public partial class App : Application
         _hotkey.Pressed += (_, _) => ShowCapture();
 
         var settingsVm = new SettingsViewModel(settings, gesture => _hotkey.TryRegister(gesture));
+        var dialogs = new Dialogs();
         _mainVm = new MainViewModel(
             navigate => new TodayViewModel(tasks, navigate),
-            new ListsViewModel(tasks, new Dialogs()),
+            new ListsViewModel(tasks, dialogs),
             new ThoughtsViewModel(tasks),
             settingsVm,
             new StatsSummaryViewModel(tasks),
-            new TaskHistoryViewModel(tasks));
+            new TaskHistoryViewModel(tasks),
+            new SearchViewModel(tasks, dialogs));
 
         _main = new MainWindow { DataContext = _mainVm };
 

@@ -45,6 +45,11 @@ quick-add bars or Ctrl + Space.
     a timeline of when it was done, and the recent ticks.
   - History keeps the task and section names, so it survives renames and deletes. The first time this version
     runs, each task's last tick is copied in so the pages aren't empty.
+- **Search everything** (top of the sidebar, or **Ctrl + F**): type and results show straight away, grouped into
+  Tasks, To buy and Thoughts, with the match highlighted. It looks in task names, to-buy notes and thoughts, ignoring case.
+  Each result can be ticked, edited, opened in its list (*Go to* highlights it) or, if it has ticks, opened in Task history.
+  Finished one-offs, bought items and thoughts you're done with only show if you tick *Include done and bought*.
+  **Esc** clears the search and goes back to the page you were on.
 - **Settings:** light mode (default) or dark mode (the app starts in dark), change the shortcut,
   start with Windows, back up.
 
@@ -64,6 +69,7 @@ src/LifeOrganiser.Core/        No UI. Models, EF Core DbContext, and the logic:
   Services/QuickParser.cs  Turns "clean oven monthly 10m" into a task
   Services/TaskService.cs  All reads/writes: Today view, ticking, adding, thoughts
   Services/Schedule.cs     Next-due dates, routine times, display text
+  Services/SearchText.cs   Search helpers: match highlighting and the LIKE pattern
   Services/StatsCalculator.cs  Turns the tick history into the Statistics numbers (pure, tested)
 src/LifeOrganiser/             The WPF app (MVVM with CommunityToolkit.Mvvm)
   App.xaml.cs              Startup wiring: tray, hotkey, windows

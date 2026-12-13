@@ -59,6 +59,9 @@ public partial class TaskRowViewModel : ObservableObject
     }
 
     public TaskItem Item { get; }
+
+    /// <summary>True when you arrived here from a search result's "Go to", so the row stands out.</summary>
+    public bool IsHighlighted { get; init; }
     public int Id => Item.Id;
     public string Title => Item.Title;
 

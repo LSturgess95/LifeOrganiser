@@ -90,6 +90,9 @@ public partial class ListsViewModel : ObservableObject, IPage
 
     partial void OnTabChanged(ListTab value) => Refresh();
 
+    /// <summary>The task to highlight after "Go to" from search. Cleared when you pick a list from the sidebar.</summary>
+    public int? HighlightId { get; set; }
+
     partial void OnAddTextChanged(string value) =>
         AddPreview = string.IsNullOrWhiteSpace(value) ? "" : "Will be saved as: " + ParseForTab(value).Describe(_tasks.Today);
 
@@ -98,7 +101,7 @@ public partial class ListsViewModel : ObservableObject, IPage
         var today = _tasks.Today;
         var sections = _tasks.GetSections();
         TaskRowViewModel Row(TaskItem t) => new(t, today, OnTick, (row, notes) => _tasks.SetNotes(row.Id, notes),
-            sections.FirstOrDefault(s => s.Id == t.SectionId));
+            sections.FirstOrDefault(s => s.Id == t.SectionId)) { IsHighlighted = t.Id == HighlightId };
         Groups.Clear();
         // Routines and Recurring have an add box inside each group instead of one at the top.
         ShowAddBar = Tab is ListTab.ToBuy or ListTab.OneOffs;

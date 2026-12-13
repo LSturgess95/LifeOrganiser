@@ -137,6 +137,14 @@ public partial class TaskHistoryViewModel : ObservableObject, IPage
 
     partial void OnIsSectionModeChanged(bool value) => Refresh();
 
+    /// <summary>Switches to "One task" and picks this task (from a search result's "History").</summary>
+    public void ShowTask(int taskId)
+    {
+        _taskKey = taskId.ToString();
+        if (IsSectionMode) IsSectionMode = false; // refreshes
+        else Refresh();
+    }
+
     [ObservableProperty] private IReadOnlyList<PickOption> _options = [];
     [ObservableProperty] private string? _selectedKey;
 

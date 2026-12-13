@@ -8,8 +8,9 @@ namespace LifeOrganiser.ViewModels;
 
 public class ThoughtRowViewModel
 {
-    public ThoughtRowViewModel(Thought t)
+    public ThoughtRowViewModel(Thought t, bool highlighted = false)
     {
+        IsHighlighted = highlighted;
         Id = t.Id;
         Text = t.Text;
         var today = DateTime.Today;
@@ -21,6 +22,9 @@ public class ThoughtRowViewModel
     public int Id { get; }
     public string Text { get; }
     public string When { get; }
+
+    /// <summary>True when you arrived here from a search result's "Go to".</summary>
+    public bool IsHighlighted { get; }
 }
 
 public partial class ThoughtsViewModel : ObservableObject, IPage
@@ -32,15 +36,18 @@ public partial class ThoughtsViewModel : ObservableObject, IPage
     public ObservableCollection<ThoughtRowViewModel> NewThoughts { get; } = new();
     public ObservableCollection<ThoughtRowViewModel> KeptNotes { get; } = new();
 
+    /// <summary>The thought to highlight after "Go to" from search.</summary>
+    public int? HighlightId { get; set; }
+
     [ObservableProperty] private string _dumpText = "";
     [ObservableProperty] private string _confirmation = "";
 
     public void Refresh()
     {
         NewThoughts.Clear();
-        foreach (var t in _tasks.GetThoughts(ThoughtStatus.New)) NewThoughts.Add(new ThoughtRowViewModel(t));
+        foreach (var t in _tasks.GetThoughts(ThoughtStatus.New)) NewThoughts.Add(new ThoughtRowViewModel(t, t.Id == HighlightId));
         KeptNotes.Clear();
-        foreach (var t in _tasks.GetThoughts(ThoughtStatus.Kept)) KeptNotes.Add(new ThoughtRowViewModel(t));
+        foreach (var t in _tasks.GetThoughts(ThoughtStatus.Kept)) KeptNotes.Add(new ThoughtRowViewModel(t, t.Id == HighlightId));
     }
 
     /// <summary>Each non-empty line of the brain dump becomes its own thought.</summary>

@@ -29,6 +29,22 @@ public partial class MainWindow : Window
             }
         };
         timer.Start();
+
+        // Ctrl+F anywhere in the window jumps to the search box. Esc on the search page goes back.
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.F && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+            {
+                SearchBox.Focus();
+                SearchBox.SelectAll();
+                e.Handled = true;
+            }
+            else if (e.Key == System.Windows.Input.Key.Escape && Vm?.Selected == "Search" && !SearchBox.IsKeyboardFocusWithin)
+            {
+                Vm.ClearSearchCommand.Execute(null);
+                e.Handled = true;
+            }
+        };
     }
 
     private MainViewModel? Vm => DataContext as MainViewModel;

@@ -18,6 +18,7 @@
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:StatsSummaryViewModel}"><views:StatsSummaryView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:TaskHistoryViewModel}"><views:TaskHistoryView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SearchViewModel}"><views:SearchView/></DataTemplate>
 
         <Style x:Key="Badge" TargetType="Border">
             <Setter Property="CornerRadius" Value="10"/>
@@ -36,7 +37,41 @@
         <!-- Sidebar -->
         <Border Background="{DynamicResource SidebarBg}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
             <DockPanel Margin="14,22,14,16" LastChildFill="False">
-                <TextBlock DockPanel.Dock="Top" Text="Life Organiser" FontSize="19" FontWeight="Bold" Margin="12,0,0,20"/>
+                <TextBlock DockPanel.Dock="Top" Text="Life Organiser" FontSize="19" FontWeight="Bold" Margin="12,0,0,14"/>
+
+                <!-- Search everything: typing opens the Search page. Ctrl+F jumps here (see MainWindow.xaml.cs). -->
+                <Border DockPanel.Dock="Top" Margin="4,0,4,14" Padding="10,0,8,0" CornerRadius="10" BorderThickness="1"
+                        Background="{DynamicResource InputBg}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                   Foreground="{DynamicResource SubtleText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4"
+                                Padding="5,0" VerticalAlignment="Center" Margin="6,0,0,0">
+                            <TextBlock Text="Ctrl F" FontSize="11" Foreground="{DynamicResource SubtleText}"/>
+                        </Border>
+                        <Grid>
+                            <TextBox x:Name="SearchBox" Style="{StaticResource BareTextBox}" FontSize="14" Padding="0,7"
+                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}"
+                                     AutomationProperties.Name="Search everything">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}"/>
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <TextBlock Style="{StaticResource Placeholder}" FontSize="14" Text="Search everything"
+                                       Visibility="{Binding Text, ElementName=SearchBox, Converter={StaticResource TextToVis}, ConverterParameter=invert}"/>
+                        </Grid>
+                    </DockPanel>
+                </Border>
 
                 <RadioButton DockPanel.Dock="Top" Style="{StaticResource NavButton}"
                              IsChecked="{Binding Selected, Converter={StaticResource EqualsToBool}, ConverterParameter=Today}">
