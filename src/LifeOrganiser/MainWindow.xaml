@@ -19,6 +19,7 @@
         <DataTemplate DataType="{x:Type vm:StatsSummaryViewModel}"><views:StatsSummaryView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:TaskHistoryViewModel}"><views:TaskHistoryView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SearchViewModel}"><views:SearchView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PlannerViewModel}"><views:PlannerView/></DataTemplate>
 
         <Style x:Key="Badge" TargetType="Border">
             <Setter Property="CornerRadius" Value="10"/>
@@ -83,6 +84,8 @@
                         </Border>
                     </Grid>
                 </RadioButton>
+                <RadioButton DockPanel.Dock="Top" Style="{StaticResource NavButton}" Content="Planner"
+                             IsChecked="{Binding Selected, Converter={StaticResource EqualsToBool}, ConverterParameter=Planner}"/>
                 <RadioButton DockPanel.Dock="Top" Style="{StaticResource NavButton}"
                              IsChecked="{Binding Selected, Converter={StaticResource EqualsToBool}, ConverterParameter=Thoughts}">
                     <Grid Width="170">

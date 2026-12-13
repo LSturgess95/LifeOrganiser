@@ -76,7 +76,7 @@
                                                     <Border Visibility="{Binding HasNoteMatch, Converter={StaticResource BoolToVis}}" Background="{DynamicResource RowBg}"
                                                             CornerRadius="6" Padding="8,4" Margin="0,6,0,0" HorizontalAlignment="Left">
                                                         <TextBlock FontSize="12" TextWrapping="Wrap">
-                                                            <Run Text="Notes: " Foreground="{DynamicResource SubtleText}"/><Run Text="{Binding NoteBefore, Mode=OneWay}"/><Run Text="{Binding NoteHit, Mode=OneWay}" Background="{DynamicResource SearchHitBg}" FontWeight="SemiBold"/><Run Text="{Binding NoteAfter, Mode=OneWay}"/>
+                                                            <Run Text="{Binding NoteLabel, Mode=OneWay}" Foreground="{DynamicResource SubtleText}"/><Run Text="{Binding NoteBefore, Mode=OneWay}"/><Run Text="{Binding NoteHit, Mode=OneWay}" Background="{DynamicResource SearchHitBg}" FontWeight="SemiBold"/><Run Text="{Binding NoteAfter, Mode=OneWay}"/>
                                                         </TextBlock>
                                                     </Border>
                                                 </StackPanel>

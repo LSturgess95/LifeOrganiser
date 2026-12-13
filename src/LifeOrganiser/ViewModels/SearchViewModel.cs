@@ -12,8 +12,9 @@ public enum SearchFilter { All, Tasks, ToBuy, Thoughts }
 /// <summary>One search result: the matching text split for highlighting, where it lives, and what you can do with it.</summary>
 public sealed class SearchResultViewModel
 {
-    public SearchResultViewModel(string text, string query, string where, bool isDone, string? notes = null)
+    public SearchResultViewModel(string text, string query, string where, bool isDone, string? notes = null, string noteLabel = "Notes: ")
     {
+        NoteLabel = noteLabel;
         var m = SearchText.Find(text, query) ?? new TextMatch(text, "", "");
         Before = m.Before; Hit = m.Hit; After = m.After;
         Where = where;
@@ -35,6 +36,8 @@ public sealed class SearchResultViewModel
     public bool IsDone { get; }
 
     public bool HasNoteMatch { get; }
+    /// <summary>"Notes: " for to-buy notes, "Step: " for a matching step of a one-off.</summary>
+    public string NoteLabel { get; }
     public string NoteBefore { get; } = "";
     public string NoteHit { get; } = "";
     public string NoteAfter { get; } = "";
@@ -117,9 +120,10 @@ public partial class SearchViewModel : ObservableObject, IPage
         var found = _tasks.Search(q, IncludeDone);
         var sections = _tasks.GetSections();
         var withHistory = _tasks.TaskIdsWithHistory();
+        var steps = _tasks.GetStepsFor(found.Tasks.Where(t => t.Kind == TaskKind.OneOff).Select(t => t.Id));
 
-        var tasks = found.Tasks.Where(t => t.Kind != TaskKind.ToBuy).Select(t => TaskResult(t, q, today, sections, withHistory)).ToList();
-        var toBuy = found.Tasks.Where(t => t.Kind == TaskKind.ToBuy).Select(t => TaskResult(t, q, today, sections, withHistory)).ToList();
+        var tasks = found.Tasks.Where(t => t.Kind != TaskKind.ToBuy).Select(t => TaskResult(t, q, today, sections, withHistory, steps)).ToList();
+        var toBuy = found.Tasks.Where(t => t.Kind == TaskKind.ToBuy).Select(t => TaskResult(t, q, today, sections, withHistory, steps)).ToList();
         var thoughts = found.Thoughts.Select(t => ThoughtResult(t, q)).ToList();
         var total = tasks.Count + toBuy.Count + thoughts.Count;
 
@@ -145,8 +149,9 @@ public partial class SearchViewModel : ObservableObject, IPage
     }
 
     private static SearchResultViewModel TaskResult(TaskItem t, string q, DateOnly today,
-        IReadOnlyList<RecurringSection> sections, HashSet<int> withHistory)
+        IReadOnlyList<RecurringSection> sections, HashSet<int> withHistory, Dictionary<int, List<TaskStep>> steps)
     {
+        var taskSteps = steps.GetValueOrDefault(t.Id) ?? [];
         var section = sections.FirstOrDefault(s => s.Id == t.SectionId);
         var duration = Schedule.DurationText(t.DurationMinutes);
         var tail = string.IsNullOrEmpty(duration) ? "" : $" · {duration}";
@@ -171,11 +176,17 @@ public partial class SearchViewModel : ObservableObject, IPage
             default:
                 done = t.CompletedAt is not null;
                 where = "One-offs · " + (done ? $"ticked {t.CompletedAt:d MMM}"
-                    : t.NextDue is null ? "no due day" : Schedule.DueText(t.NextDue, today).ToLowerInvariant()) + tail;
+                    : t.NextDue is null ? "no due day" : Schedule.DueText(t.NextDue, today).ToLowerInvariant()) + tail
+                    + (taskSteps.Count > 0 ? $" · {taskSteps.Count(x => x.IsDone)} of {taskSteps.Count} steps" : "");
                 break;
         }
 
-        return new SearchResultViewModel(t.Title, q, where, done, t.Kind == TaskKind.ToBuy ? t.Notes : null)
+        // Show the matching step when it's a step (not the task's name) that matched.
+        var stepHit = SearchText.Find(t.Title, q) is null
+            ? taskSteps.FirstOrDefault(x => SearchText.Find(x.Title, q) is not null)?.Title
+            : null;
+        var detail = t.Kind == TaskKind.ToBuy ? t.Notes : stepHit;
+        return new SearchResultViewModel(t.Title, q, where, done, detail, t.Kind == TaskKind.ToBuy ? "Notes: " : "Step: ")
         {
             Task = t,
             TickLabel = t.Kind == TaskKind.ToBuy ? (done ? "Not bought" : "Bought") : (done ? "Untick" : "Tick"),
@@ -214,9 +225,7 @@ public partial class SearchViewModel : ObservableObject, IPage
     private void Edit(SearchResultViewModel? r)
     {
         if (r?.Task is null) return;
-        if (!_dialogs.EditTask(r.Task, _tasks.GetSections())) return;
-        _tasks.Update(r.Task);
-        Changed();
+        if (TaskEditing.Edit(_tasks, _dialogs, r.Task)) Changed();
     }
 
     [RelayCommand]

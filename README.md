@@ -45,6 +45,14 @@ quick-add bars or Ctrl + Space.
     a timeline of when it was done, and the recent ticks.
   - History keeps the task and section names, so it survives renames and deletes. The first time this version
     runs, each task's last tick is copied in so the pages aren't empty.
+- **Steps for big one-offs:** on the One-offs page, click *+ Add steps* (or the progress text) under a task to open its
+  steps, tick them, and add more ("buy hinges 10m"). Ticking the last step ticks the task; ticking the task ticks the steps
+  that are left (untick it to put them back). Rename, reorder or remove steps in the Edit box (one per line). If steps have
+  times, the task's time is their total. Today shows a task's progress and its next step.
+- **Planner** (sidebar, under Today): the week from Monday to Sunday. Recurring tasks sit on their next due day, with later
+  repeats faded (↻), coloured by section. One-offs sit on their due day; ones with no day are in *Not planned yet*.
+  Drag a card to another day to change its due day (today or later), or drag a one-off back to *Not planned yet*.
+  Days that have passed show what you ticked. Double-click a card to edit it. Overdue tasks stay on Today.
 - **Search everything** (top of the sidebar, or **Ctrl + F**): type and results show straight away, grouped into
   Tasks, To buy and Thoughts, with the match highlighted. It looks in task names, to-buy notes and thoughts, ignoring case.
   Each result can be ticked, edited, opened in its list (*Go to* highlights it) or, if it has ticks, opened in Task history.
@@ -64,11 +72,12 @@ quick-add bars or Ctrl + Space.
 
 ```
 src/LifeOrganiser.Core/        No UI. Models, EF Core DbContext, and the logic:
-  Models/                  TaskItem (recurring, one-off, to-buy, routine step), Thought, Completion (tick history)
+  Models/                  TaskItem (recurring, one-off, to-buy, routine step), TaskStep (steps of a one-off), Thought, Completion (tick history)
   Data/LifeOrganiserDb.cs      DbContext (SQLite)
   Services/QuickParser.cs  Turns "clean oven monthly 10m" into a task
   Services/TaskService.cs  All reads/writes: Today view, ticking, adding, thoughts
   Services/Schedule.cs     Next-due dates, routine times, display text
+  Services/Planner.cs      Works out which tasks fall on which day of a week (pure, tested)
   Services/SearchText.cs   Search helpers: match highlighting and the LIKE pattern
   Services/StatsCalculator.cs  Turns the tick history into the Statistics numbers (pure, tested)
 src/LifeOrganiser/             The WPF app (MVVM with CommunityToolkit.Mvvm)

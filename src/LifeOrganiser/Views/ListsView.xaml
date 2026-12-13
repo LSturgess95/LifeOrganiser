@@ -79,6 +79,83 @@
                     <TextBlock Style="{StaticResource TaskTitle}" Text="{Binding Title}"/>
                 </DockPanel>
 
+                <!-- One-offs only: steps (subtasks). Click to open; tick steps; add more. -->
+                <StackPanel Margin="38,6,0,2" Visibility="{Binding CanHaveSteps, Converter={StaticResource BoolToVis}}">
+                    <Button Command="{Binding ToggleStepsCommand}" Cursor="Hand" HorizontalAlignment="Left" Background="Transparent" BorderThickness="0"
+                            Padding="0" Focusable="False" ToolTip="Show or hide the steps">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button"><ContentPresenter/></ControlTemplate>
+                        </Button.Template>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding ExpandText}" Foreground="{DynamicResource SubtleText}" FontSize="12" Width="14" VerticalAlignment="Center"/>
+                            <Border Width="90" Height="6" CornerRadius="3" Background="{DynamicResource TrackBg}" VerticalAlignment="Center" Margin="0,0,8,0"
+                                    Visibility="{Binding HasSteps, Converter={StaticResource BoolToVis}}">
+                                <Border CornerRadius="3" Background="{DynamicResource Success}" HorizontalAlignment="Left"
+                                        Width="{Binding StepsPercent, Converter={StaticResource PercentToWidth}, ConverterParameter=90}"/>
+                            </Border>
+                            <TextBlock Text="{Binding AddStepsLabel}" FontSize="12" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource SubtleText}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasSteps}" Value="False">
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentHeading}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Button>
+
+                    <StackPanel Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVis}}" Margin="14,8,0,0">
+                        <ItemsControl ItemsSource="{Binding Steps}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,5">
+                                        <DockPanel>
+                                            <CheckBox DockPanel.Dock="Left" Style="{StaticResource TickBox}" IsChecked="{Binding IsDone}" Margin="0,0,10,0"
+                                                      LayoutTransform="{x:Static local:Behaviours.SmallScale}"/>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" FontSize="12" Foreground="{DynamicResource SubtleText}"
+                                                       VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                            <TextBlock Text="{Binding Title}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                                <Setter Property="Opacity" Value="0.6"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Margin="0,6,0,0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,0,4,0"
+                                Background="{DynamicResource InputBg}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="Add" Command="{Binding AddStepCommand}" Margin="0,4"/>
+                                <Grid>
+                                    <TextBox Style="{StaticResource BareTextBox}" FontSize="13" Padding="0,6" AutomationProperties.Name="Add a step"
+                                             Text="{Binding AddStepText, UpdateSourceTrigger=PropertyChanged}">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Enter" Command="{Binding AddStepCommand}"/>
+                                        </TextBox.InputBindings>
+                                    </TextBox>
+                                    <TextBlock Style="{StaticResource Placeholder}" FontSize="13" Text="Add a step, e.g. &quot;buy hinges 10m&quot;"
+                                               Visibility="{Binding AddStepText, Converter={StaticResource TextToVis}, ConverterParameter=invert}"/>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                        <TextBlock Style="{StaticResource Hint}" FontSize="11" Margin="2,4,0,0"
+                                   Text="Rename, reorder or remove steps with Edit."/>
+                    </StackPanel>
+                </StackPanel>
+
                 <!-- To buy only: notes for links, sizes, prices -->
                 <DockPanel Margin="38,6,0,2" Visibility="{Binding IsToBuy, Converter={StaticResource BoolToVis}}">
                     <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="Open link" VerticalAlignment="Top"

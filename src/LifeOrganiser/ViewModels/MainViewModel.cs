@@ -8,8 +8,12 @@ public partial class MainViewModel : ObservableObject
 {
     public MainViewModel(Func<Action<string>, TodayViewModel> today, ListsViewModel lists,
         ThoughtsViewModel thoughts, SettingsViewModel settings,
-        StatsSummaryViewModel statsSummary, TaskHistoryViewModel taskHistory, SearchViewModel search)
+        StatsSummaryViewModel statsSummary, TaskHistoryViewModel taskHistory, SearchViewModel search,
+        PlannerViewModel planner)
     {
+        Planner = planner;
+        Planner.Navigate = Navigate;
+        Planner.DataChanged = Refresh;
         Search = search;
         Search.GoToItem = GoTo;
         Search.ShowHistory = ShowHistory;
@@ -30,6 +34,7 @@ public partial class MainViewModel : ObservableObject
     public StatsSummaryViewModel StatsSummary { get; }
     public TaskHistoryViewModel TaskHistory { get; }
     public SearchViewModel Search { get; }
+    public PlannerViewModel Planner { get; }
 
     // ---------- Search ----------
 
@@ -108,7 +113,7 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private IPage? _currentPage;
 
-    /// <summary>Which sidebar item is selected: Today, Thoughts, Routines, Recurring, ToBuy, OneOffs, StatsSummary, TaskHistory, Settings or Search.</summary>
+    /// <summary>Which sidebar item is selected: Today, Planner, Thoughts, Routines, Recurring, ToBuy, OneOffs, StatsSummary, TaskHistory, Settings or Search.</summary>
     [ObservableProperty] private string _selected = "";
 
     [RelayCommand]
@@ -138,6 +143,7 @@ public partial class MainViewModel : ObservableObject
         IPage page = key switch
         {
             "Search" => Search,
+            "Planner" => Planner,
             "Thoughts" => Thoughts,
             "Settings" => Settings,
             "StatsSummary" => StatsSummary,

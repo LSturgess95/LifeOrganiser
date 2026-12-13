@@ -76,6 +76,18 @@ public class TaskService
             );
             """);
 
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS TaskSteps (
+                Id INTEGER NOT NULL CONSTRAINT PK_TaskSteps PRIMARY KEY AUTOINCREMENT,
+                TaskId INTEGER NOT NULL,
+                Title TEXT NOT NULL,
+                DurationMinutes INTEGER NULL,
+                DoneAt TEXT NULL,
+                SortOrder INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_TaskSteps_TaskId ON TaskSteps (TaskId);
+            """);
+
         bool hadCompletions;
         using (var cmd = conn.CreateCommand())
         {
@@ -273,13 +285,14 @@ public class TaskService
     // ---------- Ticking things off ----------
 
     /// <summary>Ticks a task and saves a history row for the Statistics pages.</summary>
-    public void Complete(int id)
+    public void Complete(int id) => Complete(id, _now());
+
+    private void Complete(int id, DateTime now)
     {
         using var db = _db();
         var t = db.Tasks.Find(id);
         if (t is null) return;
-        var today = Today;
-        var now = _now();
+        var today = DateOnly.FromDateTime(now);
         RecurringSection? section = null;
         DateOnly? due;
         var lastDone = t.LastDoneOn;
@@ -302,6 +315,8 @@ public class TaskService
                 if (t.CompletedAt is not null) return;
                 due = t.NextDue;
                 t.CompletedAt = now;
+                // Ticking a task with steps ticks the steps that are left.
+                foreach (var step in db.Steps.Where(x => x.TaskId == id && x.DoneAt == null)) step.DoneAt = now;
                 break;
         }
         db.Completions.Add(BuildCompletion(t, section, now, due, lastDone, backfilled: false));
@@ -327,6 +342,16 @@ public class TaskService
                 t.LastDoneOn = null;
                 break;
             default:
+                if (t.CompletedAt is DateTime was)
+                {
+                    var steps = db.Steps.Where(x => x.TaskId == id).ToList();
+                    // Unticking puts back the steps that the tick itself ticked (they share its time exactly)...
+                    var tickedByTask = steps.Where(x => x.DoneAt == was).ToList();
+                    foreach (var step in tickedByTask) step.DoneAt = null;
+                    // ...or, if it was finished by ticking its last step, unticks that step so it doesn't look finished.
+                    if (tickedByTask.Count == 0 && steps.Count > 0 && steps.All(x => x.DoneAt != null))
+                        steps.OrderByDescending(x => x.DoneAt).First().DoneAt = null;
+                }
                 t.CompletedAt = null;
                 break;
         }
@@ -436,12 +461,149 @@ public class TaskService
         db.SaveChanges();
     }
 
+    public TaskItem? GetTask(int id)
+    {
+        using var db = _db();
+        return db.Tasks.AsNoTracking().FirstOrDefault(t => t.Id == id);
+    }
+
     public void Delete(int id)
     {
         using var db = _db();
         var t = db.Tasks.Find(id);
         if (t is null) return;
         db.Tasks.Remove(t);
+        db.Steps.RemoveRange(db.Steps.Where(x => x.TaskId == id));
+        db.SaveChanges();
+    }
+
+    // ---------- Steps (subtasks of one-offs) ----------
+
+    public IReadOnlyList<TaskStep> GetSteps(int taskId)
+    {
+        using var db = _db();
+        return db.Steps.AsNoTracking().Where(x => x.TaskId == taskId).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList();
+    }
+
+    /// <summary>Steps for many tasks at once, keyed by task id. Tasks with no steps aren't in it.</summary>
+    public Dictionary<int, List<TaskStep>> GetStepsFor(IEnumerable<int> taskIds)
+    {
+        var ids = taskIds.Distinct().ToList();
+        using var db = _db();
+        return db.Steps.AsNoTracking().Where(x => ids.Contains(x.TaskId)).ToList()
+            .GroupBy(x => x.TaskId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList());
+    }
+
+    /// <summary>Adds a step to the end. A time in the text ("buy hinges 10m") becomes the step's minutes.</summary>
+    public void AddStep(int taskId, string text)
+    {
+        var (title, minutes) = ParseStep(text);
+        if (title.Length == 0) return;
+        using var db = _db();
+        var task = db.Tasks.Find(taskId);
+        if (task is null) return;
+        var next = db.Steps.Where(x => x.TaskId == taskId).Select(x => (int?)x.SortOrder).Max() ?? 0;
+        db.Steps.Add(new TaskStep { TaskId = taskId, Title = title, DurationMinutes = minutes, SortOrder = next + 1 });
+        // A new step on a finished task means it isn't finished any more.
+        if (task.CompletedAt is not null) ReopenWithoutHistory(db, task);
+        db.SaveChanges();
+        UpdateDurationFromSteps(taskId);
+    }
+
+    /// <summary>Ticks or unticks one step. Ticking the last one ticks the task; unticking a step of a finished task reopens it.</summary>
+    public void SetStepDone(int stepId, bool done)
+    {
+        int taskId;
+        bool allDone;
+        bool taskFinished;
+        var at = _now();
+        using (var db = _db())
+        {
+            var step = db.Steps.Find(stepId);
+            if (step is null || step.IsDone == done) return;
+            step.DoneAt = done ? at : null;
+            db.SaveChanges();
+            taskId = step.TaskId;
+            allDone = db.Steps.Where(x => x.TaskId == taskId).All(x => x.DoneAt != null);
+            taskFinished = db.Tasks.Where(t => t.Id == taskId).Select(t => t.CompletedAt != null).FirstOrDefault();
+        }
+        // The task's tick is a moment later than the step's, so unticking the task later leaves this step ticked.
+        if (done && allDone && !taskFinished) Complete(taskId, at.AddMilliseconds(1));
+        else if (!done && taskFinished) Uncomplete(taskId);
+    }
+
+    /// <summary>
+    /// Replaces a task's steps with these lines (from the Edit box), in this order. A line that matches an
+    /// existing step's name keeps that step's tick.
+    /// </summary>
+    public void SetSteps(int taskId, IEnumerable<string> lines)
+    {
+        using (var db = _db())
+        {
+            var old = db.Steps.Where(x => x.TaskId == taskId).ToList();
+            var order = 0;
+            var kept = new List<TaskStep>();
+            foreach (var line in lines)
+            {
+                var (title, minutes) = ParseStep(line);
+                if (title.Length == 0) continue;
+                var match = old.FirstOrDefault(x => !kept.Contains(x) && string.Equals(x.Title, title, StringComparison.CurrentCultureIgnoreCase));
+                if (match is null)
+                {
+                    match = new TaskStep { TaskId = taskId, Title = title };
+                    db.Steps.Add(match);
+                }
+                match.Title = title;
+                match.DurationMinutes = minutes ?? (match.Id == 0 ? null : match.DurationMinutes);
+                match.SortOrder = ++order;
+                kept.Add(match);
+            }
+            db.Steps.RemoveRange(old.Where(x => !kept.Contains(x)));
+            db.SaveChanges();
+        }
+        UpdateDurationFromSteps(taskId);
+    }
+
+    /// <summary>A step as you'd type it in the Edit box: its name, plus its time if it has one.</summary>
+    public static string StepAsText(TaskStep step) =>
+        step.DurationMinutes is int m ? $"{step.Title} {(m % 60 == 0 ? $"{m / 60}h" : $"{m}m")}" : step.Title;
+
+    private (string Title, int? Minutes) ParseStep(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return ("", null);
+        var e = QuickParser.Parse(text.Trim(), Today, EntryKind.OneOff);
+        return (e.Title.Trim(), e.DurationMinutes);
+    }
+
+    /// <summary>If any step has a time, the task's time is the total of its steps.</summary>
+    private void UpdateDurationFromSteps(int taskId)
+    {
+        using var db = _db();
+        var minutes = db.Steps.Where(x => x.TaskId == taskId && x.DurationMinutes != null).Select(x => x.DurationMinutes!.Value).ToList();
+        if (minutes.Count == 0) return;
+        var task = db.Tasks.Find(taskId);
+        if (task is null) return;
+        task.DurationMinutes = minutes.Sum();
+        db.SaveChanges();
+    }
+
+    /// <summary>Marks a finished one-off as not finished and removes the history row its tick made.</summary>
+    private static void ReopenWithoutHistory(LifeOrganiserDb db, TaskItem task)
+    {
+        task.CompletedAt = null;
+        var last = db.Completions.Where(c => c.TaskId == task.Id).OrderByDescending(c => c.CompletedAt).FirstOrDefault();
+        if (last is not null) db.Completions.Remove(last);
+    }
+
+    /// <summary>Sets (or clears) the day a task is due. Used by the Planner when you drag a card.</summary>
+    public void SetDue(int id, DateOnly? due)
+    {
+        using var db = _db();
+        var t = db.Tasks.Find(id);
+        if (t is null) return;
+        if (due is null && t.Kind == TaskKind.Recurring) return; // recurring tasks always have a next due day
+        t.NextDue = due;
         db.SaveChanges();
     }
 
@@ -512,10 +674,31 @@ public class TaskService
         return db.Completions.AsNoTracking().OrderBy(c => c.CompletedAt).ToList();
     }
 
+    // ---------- Planner ----------
+
+    /// <summary>Everything for the Monday-to-Sunday week starting <paramref name="weekStart"/>.</summary>
+    public PlannerWeek GetPlannerWeek(DateOnly weekStart)
+    {
+        List<TaskItem> tasks;
+        List<Completion> ticks;
+        var end = weekStart.AddDays(6);
+        using (var db = _db())
+        {
+            tasks = db.Tasks.AsNoTracking()
+                .Where(t => (t.Kind == TaskKind.Recurring || t.Kind == TaskKind.OneOff) && t.CompletedAt == null)
+                .ToList();
+            ticks = db.Completions.AsNoTracking()
+                .Where(c => c.CompletedOn >= weekStart && c.CompletedOn <= end)
+                .ToList();
+        }
+        var steps = GetStepsFor(tasks.Where(t => t.Kind == TaskKind.OneOff).Select(t => t.Id));
+        return Planner.Build(weekStart, Today, tasks, GetSections(), ticks, steps);
+    }
+
     // ---------- Search ----------
 
     /// <summary>
-    /// Everything whose name (or to-buy notes, or thought text) contains <paramref name="query"/>, ignoring case.
+    /// Everything whose name (or to-buy notes, step names, or thought text) contains <paramref name="query"/>, ignoring case.
     /// Done one-offs, bought items and thoughts you're done with only come back when <paramref name="includeDone"/> is set.
     /// </summary>
     public SearchResults Search(string query, bool includeDone)
@@ -526,7 +709,8 @@ public class TaskService
 
         var tasks = db.Tasks.AsNoTracking()
             .Where(t => EF.Functions.Like(t.Title, pattern, "\\")
-                     || (t.Kind == TaskKind.ToBuy && t.Notes != null && EF.Functions.Like(t.Notes, pattern, "\\")));
+                     || (t.Kind == TaskKind.ToBuy && t.Notes != null && EF.Functions.Like(t.Notes, pattern, "\\"))
+                     || db.Steps.Any(x => x.TaskId == t.Id && EF.Functions.Like(x.Title, pattern, "\\")));
         if (!includeDone) tasks = tasks.Where(t => t.CompletedAt == null);
 
         var thoughts = db.Thoughts.AsNoTracking().Where(t => EF.Functions.Like(t.Text, pattern, "\\"));

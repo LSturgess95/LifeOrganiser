@@ -62,7 +62,8 @@ public partial class App : Application
             settingsVm,
             new StatsSummaryViewModel(tasks),
             new TaskHistoryViewModel(tasks),
-            new SearchViewModel(tasks, dialogs));
+            new SearchViewModel(tasks, dialogs),
+            new PlannerViewModel(tasks, dialogs));
 
         _main = new MainWindow { DataContext = _mainVm };
 

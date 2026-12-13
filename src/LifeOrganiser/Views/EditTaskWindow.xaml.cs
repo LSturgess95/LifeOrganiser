@@ -3,15 +3,19 @@ using LifeOrganiser.Core.Models;
 
 namespace LifeOrganiser.Views;
 
-/// <summary>Small dialog to fix a task's name, duration, frequency or due date.</summary>
+/// <summary>Small dialog to fix a task's name, duration, frequency, due date or steps.</summary>
 public partial class EditTaskWindow : Window
 {
     private readonly TaskItem _item;
+    private readonly List<string>? _stepLines;
 
-    private EditTaskWindow(TaskItem item, IReadOnlyList<RecurringSection> sections)
+    private EditTaskWindow(TaskItem item, IReadOnlyList<RecurringSection> sections, List<string>? stepLines)
     {
         InitializeComponent();
         _item = item;
+        _stepLines = stepLines;
+        StepsPanel.Visibility = stepLines is null ? Visibility.Collapsed : Visibility.Visible;
+        StepsBox.Text = stepLines is null ? "" : string.Join(Environment.NewLine, stepLines);
         TitleBox.Text = item.Title;
         DurationBox.Text = item.DurationMinutes?.ToString() ?? "";
 
@@ -26,10 +30,13 @@ public partial class EditTaskWindow : Window
         Loaded += (_, _) => { TitleBox.Focus(); TitleBox.SelectAll(); };
     }
 
-    /// <summary>Shows the dialog. Returns true and updates <paramref name="item"/> if the user saved.</summary>
-    public static bool Edit(TaskItem item, IReadOnlyList<RecurringSection> sections)
+    /// <summary>
+    /// Shows the dialog. Returns true and updates <paramref name="item"/> if the user saved.
+    /// Pass <paramref name="stepLines"/> (one-offs) to edit steps too; it's replaced with the saved lines.
+    /// </summary>
+    public static bool Edit(TaskItem item, IReadOnlyList<RecurringSection> sections, List<string>? stepLines = null)
     {
-        var w = new EditTaskWindow(item, sections) { Owner = Application.Current.MainWindow };
+        var w = new EditTaskWindow(item, sections, stepLines) { Owner = Application.Current.MainWindow };
         return w.ShowDialog() == true;
     }
 
@@ -57,6 +64,12 @@ public partial class EditTaskWindow : Window
         {
             ShowError("Recurring tasks need a next due date.");
             return;
+        }
+
+        if (_stepLines is not null)
+        {
+            _stepLines.Clear();
+            _stepLines.AddRange(StepsBox.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
         }
 
         _item.Title = title;

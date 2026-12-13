@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -7,6 +8,38 @@ using LifeOrganiser.Core.Services;
 
 namespace LifeOrganiser.ViewModels;
 
+/// <summary>What a row can do with its steps. The page that owns the row saves the change and redraws.</summary>
+public sealed record StepActions(Action<int, bool> SetDone, Action<int, string> Add, Action<int, bool> Expanded);
+
+/// <summary>One step of a one-off, shown under it on the One-offs page.</summary>
+public partial class StepRowViewModel : ObservableObject
+{
+    private readonly Action<int, bool> _setDone;
+    private readonly bool _loading;
+
+    public StepRowViewModel(TaskStep step, Action<int, bool> setDone)
+    {
+        _loading = true;
+        Id = step.Id;
+        Title = step.Title;
+        DurationText = Schedule.DurationText(step.DurationMinutes);
+        _setDone = setDone;
+        IsDone = step.IsDone;
+        _loading = false;
+    }
+
+    public int Id { get; }
+    public string Title { get; }
+    public string DurationText { get; }
+
+    [ObservableProperty] private bool _isDone;
+
+    partial void OnIsDoneChanged(bool value)
+    {
+        if (!_loading) _setDone(Id, value);
+    }
+}
+
 /// <summary>One task as shown in a list: title, how long, when due, and its tick box.</summary>
 public partial class TaskRowViewModel : ObservableObject
 {
@@ -14,9 +47,24 @@ public partial class TaskRowViewModel : ObservableObject
     private readonly Action<TaskRowViewModel, string>? _onNotesChanged;
     private readonly bool _loading;
 
+    private readonly StepActions? _stepActions;
+
     public TaskRowViewModel(TaskItem item, DateOnly today, Action<TaskRowViewModel, bool> onTick,
-        Action<TaskRowViewModel, string>? onNotesChanged = null, RecurringSection? section = null)
+        Action<TaskRowViewModel, string>? onNotesChanged = null, RecurringSection? section = null,
+        IReadOnlyList<TaskStep>? steps = null, StepActions? stepActions = null, bool expanded = false)
     {
+        _stepActions = stepActions;
+        steps ??= [];
+        StepsTotal = steps.Count;
+        StepsDone = steps.Count(x => x.IsDone);
+        StepsPercent = StepsTotal == 0 ? 0 : 100.0 * StepsDone / StepsTotal;
+        StepsText = StepsTotal == 0 ? "" : StepsDone == StepsTotal ? $"All {StepsTotal} steps done" : $"{StepsDone} of {StepsTotal} steps done";
+        var nextStep = steps.FirstOrDefault(x => !x.IsDone);
+        NextStepText = nextStep is null ? "" :
+            "Next step: " + nextStep.Title + (nextStep.DurationMinutes is int m ? $" ({Schedule.DurationText(m)})" : "");
+        if (stepActions is not null)
+            foreach (var st in steps) Steps.Add(new StepRowViewModel(st, stepActions.SetDone));
+        _isExpanded = expanded;
         Section = section;
         Prefix = item.Kind == TaskKind.Recurring && section is not null ? $"{section.Name} - " : "";
         _loading = true;
@@ -42,6 +90,7 @@ public partial class TaskRowViewModel : ObservableObject
         {
             TaskKind.Recurring when days < 0 && !IsDone => $"{section?.EveryText ?? item.Frequency.ToString()} · was due {DayName(due!.Value, today)}",
             TaskKind.Recurring => section?.EveryText ?? item.Frequency.ToString(),
+            TaskKind.OneOff when StepsTotal > 0 => $"One-off · {StepsDone} of {StepsTotal} steps",
             TaskKind.OneOff => "One-off",
             TaskKind.ToBuy => "To buy",
             _ => "",
@@ -75,6 +124,41 @@ public partial class TaskRowViewModel : ObservableObject
     public bool IsRecurring => Item.Kind == TaskKind.Recurring;
     public bool IsToBuy => Item.Kind == TaskKind.ToBuy;
     public double Freshness { get; }
+
+    // ---------- Steps (one-offs only) ----------
+
+    public int StepsTotal { get; }
+    public int StepsDone { get; }
+    public double StepsPercent { get; }
+    public bool HasSteps => StepsTotal > 0;
+    /// <summary>"2 of 5 steps done".</summary>
+    public string StepsText { get; }
+    /// <summary>"Next step: First coat (2 h)", for Today. Empty when there are no steps left.</summary>
+    public string NextStepText { get; }
+    public ObservableCollection<StepRowViewModel> Steps { get; } = new();
+    /// <summary>One-offs on the One-offs page can have steps added.</summary>
+    public bool CanHaveSteps => _stepActions is not null && Item.Kind == TaskKind.OneOff;
+    public string ExpandText => IsExpanded ? "▾" : "▸";
+    public string AddStepsLabel => HasSteps ? StepsText : "+ Add steps";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExpandText))]
+    private bool _isExpanded;
+
+    partial void OnIsExpandedChanged(bool value) => _stepActions?.Expanded(Id, value);
+
+    [RelayCommand] private void ToggleSteps() => IsExpanded = !IsExpanded;
+
+    [ObservableProperty] private string _addStepText = "";
+
+    [RelayCommand]
+    private void AddStep()
+    {
+        if (string.IsNullOrWhiteSpace(AddStepText) || _stepActions is null) return;
+        var text = AddStepText;
+        AddStepText = "";
+        _stepActions.Add(Id, text);
+    }
 
     /// <summary>"Overdue", "Today" or "Fine": the views colour rows from this.</summary>
     public string Status { get; }

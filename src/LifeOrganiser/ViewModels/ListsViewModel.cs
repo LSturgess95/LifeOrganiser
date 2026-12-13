@@ -77,6 +77,27 @@ public partial class ListsViewModel : ObservableObject, IPage
 
     public ObservableCollection<TaskGroupViewModel> Groups { get; } = new();
 
+    /// <summary>One-offs whose steps are open, so they stay open when the list is redrawn.</summary>
+    private readonly HashSet<int> _expanded = new();
+    private StepActions? _stepActionsCache;
+    private StepActions _stepActions => _stepActionsCache ??= new StepActions(
+        SetDone: (stepId, done) =>
+        {
+            _tasks.SetStepDone(stepId, done);
+            _refreshSoon.Stop();
+            _refreshSoon.Start();
+        },
+        Add: (taskId, text) =>
+        {
+            _tasks.AddStep(taskId, text);
+            _expanded.Add(taskId);
+            Refresh();
+        },
+        Expanded: (taskId, open) =>
+        {
+            if (open) _expanded.Add(taskId); else _expanded.Remove(taskId);
+        });
+
     [ObservableProperty] private ListTab _tab = ListTab.Recurring;
     [ObservableProperty] private string _title = "";
     [ObservableProperty] private string _description = "";
@@ -100,8 +121,13 @@ public partial class ListsViewModel : ObservableObject, IPage
     {
         var today = _tasks.Today;
         var sections = _tasks.GetSections();
+        var stepsByTask = Tab == ListTab.OneOffs
+            ? _tasks.GetStepsFor(_tasks.GetByKind(TaskKind.OneOff).Select(t => t.Id))
+            : new Dictionary<int, List<TaskStep>>();
         TaskRowViewModel Row(TaskItem t) => new(t, today, OnTick, (row, notes) => _tasks.SetNotes(row.Id, notes),
-            sections.FirstOrDefault(s => s.Id == t.SectionId)) { IsHighlighted = t.Id == HighlightId };
+            sections.FirstOrDefault(s => s.Id == t.SectionId),
+            stepsByTask.GetValueOrDefault(t.Id), Tab == ListTab.OneOffs ? _stepActions : null, _expanded.Contains(t.Id))
+            { IsHighlighted = t.Id == HighlightId };
         Groups.Clear();
         // Routines and Recurring have an add box inside each group instead of one at the top.
         ShowAddBar = Tab is ListTab.ToBuy or ListTab.OneOffs;
@@ -241,11 +267,7 @@ public partial class ListsViewModel : ObservableObject, IPage
     private void Edit(TaskRowViewModel? row)
     {
         if (row is null) return;
-        if (_dialogs.EditTask(row.Item, _tasks.GetSections()))
-        {
-            _tasks.Update(row.Item);
-            Refresh();
-        }
+        if (TaskEditing.Edit(_tasks, _dialogs, row.Item)) Refresh();
     }
 
     [RelayCommand]

@@ -13,6 +13,7 @@ public class LifeOrganiserDb : DbContext
     public DbSet<Thought> Thoughts => Set<Thought>();
     public DbSet<RecurringSection> Sections => Set<RecurringSection>();
     public DbSet<Completion> Completions => Set<Completion>();
+    public DbSet<TaskStep> Steps => Set<TaskStep>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder options)
         => options.UseSqlite($"Data Source={_dbPath}");
@@ -31,6 +32,13 @@ public class LifeOrganiserDb : DbContext
             e.ToTable("RecurringSections");
             e.Property(s => s.Name).IsRequired();
             e.Ignore(s => s.EveryText);
+        });
+        b.Entity<TaskStep>(e =>
+        {
+            e.ToTable("TaskSteps");
+            e.Property(x => x.Title).IsRequired();
+            e.HasIndex(x => x.TaskId);
+            e.Ignore(x => x.IsDone);
         });
         b.Entity<Completion>(e =>
         {

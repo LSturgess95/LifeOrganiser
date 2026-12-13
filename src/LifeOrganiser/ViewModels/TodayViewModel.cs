@@ -93,10 +93,12 @@ public partial class TodayViewModel : ObservableObject, IPage
     private void Fill(ObservableCollection<TaskRowViewModel> target, IEnumerable<TaskItem> items, DateOnly today)
     {
         target.Clear();
-        foreach (var t in items)
+        var list = items.ToList();
+        var steps = _tasks.GetStepsFor(list.Where(t => t.Kind == TaskKind.OneOff).Select(t => t.Id));
+        foreach (var t in list)
         {
             var section = t.SectionId is int id ? _sections.GetValueOrDefault(id) : null;
-            target.Add(new TaskRowViewModel(t, today, OnTick, section: section));
+            target.Add(new TaskRowViewModel(t, today, OnTick, section: section, steps: steps.GetValueOrDefault(t.Id)));
         }
     }
 

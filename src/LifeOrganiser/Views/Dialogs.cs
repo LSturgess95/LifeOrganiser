@@ -6,7 +6,8 @@ namespace LifeOrganiser.Views;
 
 public sealed class Dialogs : IDialogs
 {
-    public bool EditTask(TaskItem item, IReadOnlyList<RecurringSection> sections) => EditTaskWindow.Edit(item, sections);
+    public bool EditTask(TaskItem item, IReadOnlyList<RecurringSection> sections, List<string>? stepLines = null) =>
+        EditTaskWindow.Edit(item, sections, stepLines);
 
     public (string Name, int Count, IntervalUnit Unit)? EditSection(RecurringSection? existing) => SectionWindow.Show(existing);
 

@@ -29,6 +29,14 @@
             <DatePicker x:Name="DueBox" Width="180" HorizontalAlignment="Left" Margin="0,4,0,14"/>
         </StackPanel>
 
+        <StackPanel x:Name="StepsPanel">
+            <TextBlock Text="Steps, one per line, in order (add a time like 30m or 2h)" Foreground="{DynamicResource SubtleText}" FontSize="12"/>
+            <TextBox x:Name="StepsBox" Style="{StaticResource FieldTextBox}" AcceptsReturn="True" TextWrapping="Wrap"
+                     MinHeight="90" MaxHeight="220" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Margin="0,4,0,4"/>
+            <TextBlock Text="Ticked steps stay ticked if you keep their name. If steps have times, the task's time is their total."
+                       Foreground="{DynamicResource SubtleText}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,14"/>
+        </StackPanel>
+
         <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Overdue}" FontSize="12" Visibility="Collapsed" Margin="0,0,0,10"/>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

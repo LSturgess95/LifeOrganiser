@@ -130,6 +130,9 @@
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Style="{StaticResource TaskTitle}"><Run Text="{Binding Prefix, Mode=OneWay}" Foreground="{DynamicResource SubtleText}"/><Run Text="{Binding Title, Mode=OneWay}"/></TextBlock>
                                                     <TextBlock Text="{Binding Meta}" FontSize="12" Foreground="{DynamicResource Overdue}"/>
+                                                    <TextBlock Text="{Binding NextStepText}" FontSize="12" Foreground="{DynamicResource AccentHeading}" Margin="0,2,0,0"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Visibility="{Binding NextStepText, Converter={StaticResource TextToVis}}"/>
                                                 </StackPanel>
                                             </DockPanel>
                                         </Border>
@@ -162,6 +165,9 @@
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Style="{StaticResource TaskTitle}"><Run Text="{Binding Prefix, Mode=OneWay}" Foreground="{DynamicResource SubtleText}"/><Run Text="{Binding Title, Mode=OneWay}"/></TextBlock>
                                                     <TextBlock Text="{Binding Meta}" FontSize="12" Foreground="{DynamicResource SubtleText}"/>
+                                                    <TextBlock Text="{Binding NextStepText}" FontSize="12" Foreground="{DynamicResource AccentHeading}" Margin="0,2,0,0"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Visibility="{Binding NextStepText, Converter={StaticResource TextToVis}}"/>
                                                 </StackPanel>
                                             </DockPanel>
                                         </Border>

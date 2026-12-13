@@ -9,6 +9,9 @@ namespace LifeOrganiser;
 /// </summary>
 public static class Behaviours
 {
+    /// <summary>Shrinks the big tick box for steps.</summary>
+    public static readonly System.Windows.Media.ScaleTransform SmallScale = new(0.8, 0.8);
+
     public static readonly DependencyProperty BringIntoViewProperty = DependencyProperty.RegisterAttached(
         "BringIntoView", typeof(bool), typeof(Behaviours), new PropertyMetadata(false, OnBringIntoViewChanged));
 
