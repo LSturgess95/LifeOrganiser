@@ -1,0 +1,30 @@
+<Window x:Class="LifeOrganiser.Views.DeleteSectionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Delete section" Width="440" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource CardBg}" Foreground="{DynamicResource TextBrush}"
+        FontFamily="Segoe UI" FontSize="14">
+    <StackPanel Margin="22">
+        <TextBlock x:Name="Heading" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock x:Name="Detail" Foreground="{DynamicResource SubtleText}" Margin="0,6,0,14" TextWrapping="Wrap"/>
+
+        <StackPanel x:Name="Choices">
+            <Border Background="{DynamicResource RowBg}" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="MoveOption" GroupName="What" IsChecked="True" VerticalAlignment="Center"
+                                 Foreground="{DynamicResource TextBrush}" Content="Move them to" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="Target" Width="170" DisplayMemberPath="Name" SelectedValuePath="Id" Padding="8,4"/>
+                </StackPanel>
+            </Border>
+            <Border Background="{DynamicResource RowBg}" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+                <RadioButton x:Name="DeleteOption" GroupName="What" Foreground="{DynamicResource TextBrush}" Content="Delete the tasks too"/>
+            </Border>
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+            <Button Style="{StaticResource SmallButton}" Content="Cancel" IsCancel="True" Margin="0,0,8,0"/>
+            <Button Style="{StaticResource PrimaryButton}" Content="Delete section" Click="Delete_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

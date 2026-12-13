@@ -1,0 +1,20 @@
+<Application x:Class="LifeOrganiser.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:LifeOrganiser"
+             ShutdownMode="OnExplicitShutdown">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- ThemeManager inserts Dark.xaml or Light.xaml at the front of this list on startup. -->
+                <ResourceDictionary Source="Themes/Styles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <local:BoolToVisibility x:Key="BoolToVis"/>
+            <local:CountToVisibility x:Key="CountToVis"/>
+            <local:TextToVisibility x:Key="TextToVis"/>
+            <local:EqualsToBool x:Key="EqualsToBool"/>
+            <local:PercentToWidth x:Key="PercentToWidth"/>
+            <local:FractionToLeft x:Key="FractionToLeft"/>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

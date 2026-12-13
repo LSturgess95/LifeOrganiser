@@ -1,0 +1,39 @@
+<Window x:Class="LifeOrganiser.Views.EditTaskWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Edit task" Width="440" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource CardBg}" Foreground="{DynamicResource TextBrush}"
+        FontFamily="Segoe UI" FontSize="14">
+    <StackPanel Margin="22">
+        <TextBlock Text="Name" Foreground="{DynamicResource SubtleText}" FontSize="12"/>
+        <TextBox x:Name="TitleBox" Style="{StaticResource FieldTextBox}" Margin="0,4,0,14"/>
+
+        <TextBlock Text="How long it takes (minutes)" Foreground="{DynamicResource SubtleText}" FontSize="12"/>
+        <TextBox x:Name="DurationBox" Style="{StaticResource FieldTextBox}" Width="120" HorizontalAlignment="Left" Margin="0,4,0,14"/>
+
+        <StackPanel x:Name="FrequencyPanel">
+            <TextBlock Text="Section" Foreground="{DynamicResource SubtleText}" FontSize="12"/>
+            <ComboBox x:Name="SectionBox" Width="220" HorizontalAlignment="Left" Margin="0,4,0,14" Padding="8,5"
+                      SelectedValuePath="Id">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock><Run Text="{Binding Name, Mode=OneWay}"/> · <Run Text="{Binding EveryText, Mode=OneWay}"/></TextBlock>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </StackPanel>
+
+        <StackPanel x:Name="DuePanel">
+            <TextBlock Text="Next due (leave empty for whenever)" Foreground="{DynamicResource SubtleText}" FontSize="12"/>
+            <DatePicker x:Name="DueBox" Width="180" HorizontalAlignment="Left" Margin="0,4,0,14"/>
+        </StackPanel>
+
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Overdue}" FontSize="12" Visibility="Collapsed" Margin="0,0,0,10"/>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Style="{StaticResource SmallButton}" Content="Cancel" IsCancel="True" Padding="0" Margin="0,0,8,0"/>
+            <Button Style="{StaticResource PrimaryButton}" Content="Save" IsDefault="True" Click="Save_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

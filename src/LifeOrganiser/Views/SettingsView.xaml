@@ -1,0 +1,57 @@
+<UserControl x:Class="LifeOrganiser.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer>
+        <StackPanel Margin="32,26,32,36" MaxWidth="760" HorizontalAlignment="Left">
+            <TextBlock Style="{StaticResource PageTitle}" Text="Settings"/>
+
+            <Border Style="{StaticResource Card}" Margin="0,18,0,16">
+                <StackPanel>
+                    <TextBlock Text="Appearance" FontSize="17" FontWeight="SemiBold"/>
+                    <TextBlock Style="{StaticResource Hint}" Text="Changes straight away." Margin="0,2,0,12"/>
+                    <WrapPanel>
+                        <RadioButton Style="{StaticResource Chip}" GroupName="Theme" Content="Light mode (default)" IsChecked="{Binding IsLight}"/>
+                        <RadioButton Style="{StaticResource Chip}" GroupName="Theme" Content="Dark mode" IsChecked="{Binding IsDark}"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Quick capture shortcut" FontSize="17" FontWeight="SemiBold"/>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,12"
+                               Text="Opens the capture box from any app. Click the box below and press the keys you want to use."/>
+                    <TextBox x:Name="HotkeyBox" Style="{StaticResource FieldTextBox}" Width="240" HorizontalAlignment="Left"
+                             IsReadOnly="True" IsReadOnlyCaretVisible="False" Text="{Binding Hotkey, Mode=OneWay}"
+                             PreviewKeyDown="HotkeyBox_PreviewKeyDown" AutomationProperties.Name="Quick capture shortcut"/>
+                    <TextBlock Text="{Binding HotkeyStatus}" Style="{StaticResource Hint}" Margin="0,8,0,0"
+                               Visibility="{Binding HotkeyStatus, Converter={StaticResource TextToVis}}"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Startup" FontSize="17" FontWeight="SemiBold"/>
+                    <CheckBox IsChecked="{Binding StartWithWindows}" Margin="0,12,0,0" Foreground="{DynamicResource TextBrush}" FontSize="14"
+                              Content="Start Life Organiser when I sign in to Windows (it waits in the tray, ready for the shortcut)"/>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
+                               Text="Closing the window keeps the app running in the tray. To quit, right-click the tray icon and choose Exit."/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Your data" FontSize="17" FontWeight="SemiBold"/>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,10" Text="Everything is stored on this PC in:"/>
+                    <TextBox Style="{StaticResource FieldTextBox}" IsReadOnly="True" Text="{Binding DataFolder, Mode=OneWay}"/>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button Style="{StaticResource SmallButton}" Margin="0,0,8,0" Content="Open folder" Command="{Binding OpenDataFolderCommand}"/>
+                        <Button Style="{StaticResource SmallButton}" Margin="0" Content="Back up now" Command="{Binding BackupNowCommand}"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding BackupStatus}" Style="{StaticResource Hint}" Margin="0,8,0,0"
+                               Visibility="{Binding BackupStatus, Converter={StaticResource TextToVis}}"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

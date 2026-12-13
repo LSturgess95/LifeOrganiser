@@ -1,0 +1,33 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Dark palette. Every colour in the app comes from these keys (used with DynamicResource),
+         so swapping this dictionary re-themes the whole app instantly. -->
+    <SolidColorBrush x:Key="WindowBg" Color="#16181D"/>
+    <SolidColorBrush x:Key="SidebarBg" Color="#1C1F26"/>
+    <SolidColorBrush x:Key="CardBg" Color="#22262E"/>
+    <SolidColorBrush x:Key="RowBg" Color="#2A2F38"/>
+    <SolidColorBrush x:Key="RowHoverBg" Color="#323844"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#343B47"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#E6E8EB"/>
+    <SolidColorBrush x:Key="SubtleText" Color="#A3ADBA"/>
+    <SolidColorBrush x:Key="Accent" Color="#5B8DEF"/>
+    <SolidColorBrush x:Key="AccentText" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="AccentHeading" Color="#8FB2FF"/>
+    <SolidColorBrush x:Key="NavSelectedBg" Color="#26324A"/>
+    <SolidColorBrush x:Key="Overdue" Color="#F5A065"/>
+    <SolidColorBrush x:Key="OverdueBg" Color="#3A2A20"/>
+    <SolidColorBrush x:Key="Success" Color="#4CC26A"/>
+    <SolidColorBrush x:Key="SuccessBg" Color="#1E3326"/>
+    <SolidColorBrush x:Key="RoutineBg" Color="#0F131A"/>
+    <SolidColorBrush x:Key="RoutineRowBg" Color="#1E2530"/>
+    <SolidColorBrush x:Key="RoutineText" Color="#E6E8EB"/>
+    <SolidColorBrush x:Key="RoutineSubtle" Color="#A3ADBA"/>
+    <SolidColorBrush x:Key="RoutineHeading" Color="#B9C6FF"/>
+    <SolidColorBrush x:Key="BuyHeading" Color="#C4A7FF"/>
+    <SolidColorBrush x:Key="ThoughtHeading" Color="#E3B341"/>
+    <SolidColorBrush x:Key="NoteBg" Color="#2E2A1E"/>
+    <SolidColorBrush x:Key="NoteBorder" Color="#4A4128"/>
+    <SolidColorBrush x:Key="TrackBg" Color="#343B47"/>
+    <SolidColorBrush x:Key="InputBg" Color="#22262E"/>
+    <SolidColorBrush x:Key="Shadow" Color="#000000"/>
+</ResourceDictionary>

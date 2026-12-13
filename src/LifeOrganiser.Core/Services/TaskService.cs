@@ -1,0 +1,544 @@
+using LifeOrganiser.Core.Data;
+using LifeOrganiser.Core.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace LifeOrganiser.Core.Services;
+
+/// <summary>Everything the screens show for today.</summary>
+public sealed record TodaySnapshot(
+    IReadOnlyList<TaskItem> Overdue,
+    IReadOnlyList<TaskItem> DueToday,
+    Routine Routine,
+    bool RoutineIsNow,
+    IReadOnlyList<TaskItem> RoutineSteps,
+    IReadOnlyList<TaskItem> ToBuy,
+    int NewThoughts,
+    IReadOnlyList<RecurringSection> Sections);
+
+/// <summary>
+/// All reads and writes go through here. Each call opens a short-lived DbContext,
+/// which is the usual EF Core pattern and keeps things simple for a small local database.
+/// </summary>
+public class TaskService
+{
+    private readonly Func<LifeOrganiserDb> _db;
+    private readonly Func<DateTime> _now;
+
+    public TaskService(Func<LifeOrganiserDb> dbFactory, Func<DateTime>? now = null)
+    {
+        _db = dbFactory;
+        _now = now ?? (() => DateTime.Now);
+    }
+
+    public DateOnly Today => DateOnly.FromDateTime(_now());
+
+    public void EnsureDatabase()
+    {
+        using var db = _db();
+        db.Database.EnsureCreated();
+        var historyIsNew = AddMissingColumns(db);
+        AssignSections(db);
+        if (historyIsNew) BackfillHistory(db);
+    }
+
+    /// <summary>
+    /// EnsureCreated doesn't change an existing database, so columns added in later versions
+    /// are added here. (If the model grows much more, switch to EF Core migrations.)
+    /// </summary>
+    /// <returns>True when the history table was only just added, so it should be backfilled.</returns>
+    private static bool AddMissingColumns(LifeOrganiserDb db)
+    {
+        var conn = db.Database.GetDbConnection();
+        conn.Open();
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "PRAGMA table_info(Tasks);";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) existing.Add(r.GetString(1));
+        }
+        if (!existing.Contains("Notes"))
+            db.Database.ExecuteSqlRaw("ALTER TABLE Tasks ADD COLUMN Notes TEXT NULL;");
+        if (!existing.Contains("SectionId"))
+            db.Database.ExecuteSqlRaw("ALTER TABLE Tasks ADD COLUMN SectionId INTEGER NULL;");
+        if (!existing.Contains("TimesPushed"))
+            db.Database.ExecuteSqlRaw("ALTER TABLE Tasks ADD COLUMN TimesPushed INTEGER NOT NULL DEFAULT 0;");
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS RecurringSections (
+                Id INTEGER NOT NULL CONSTRAINT PK_RecurringSections PRIMARY KEY AUTOINCREMENT,
+                Name TEXT NOT NULL,
+                IntervalCount INTEGER NOT NULL,
+                IntervalUnit INTEGER NOT NULL,
+                SortOrder INTEGER NOT NULL
+            );
+            """);
+
+        bool hadCompletions;
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='Completions';";
+            hadCompletions = Convert.ToInt64(cmd.ExecuteScalar()) > 0;
+        }
+        if (!hadCompletions)
+        {
+            db.Database.ExecuteSqlRaw("""
+                CREATE TABLE Completions (
+                    Id INTEGER NOT NULL CONSTRAINT PK_Completions PRIMARY KEY AUTOINCREMENT,
+                    TaskId INTEGER NOT NULL,
+                    TaskTitle TEXT NOT NULL,
+                    Kind INTEGER NOT NULL,
+                    SectionId INTEGER NULL,
+                    SectionName TEXT NULL,
+                    RepeatText TEXT NULL,
+                    RepeatDays INTEGER NULL,
+                    Routine INTEGER NOT NULL,
+                    CompletedAt TEXT NOT NULL,
+                    CompletedOn TEXT NOT NULL,
+                    DueOn TEXT NULL,
+                    DaysLate INTEGER NULL,
+                    TaskCreatedAt TEXT NOT NULL,
+                    DaysToFinish REAL NULL,
+                    DaysSinceLastDone INTEGER NULL,
+                    DurationMinutes INTEGER NULL,
+                    TimesPushed INTEGER NOT NULL,
+                    IsBackfilled INTEGER NOT NULL
+                );
+                CREATE INDEX IX_Completions_CompletedOn ON Completions (CompletedOn);
+                CREATE INDEX IX_Completions_TaskId ON Completions (TaskId);
+                """);
+        }
+        return !hadCompletions;
+    }
+
+    /// <summary>
+    /// Runs once, when the history table is first added to an existing database: each task's last tick
+    /// becomes one history row, so the Statistics pages aren't empty on day one.
+    /// </summary>
+    private static void BackfillHistory(LifeOrganiserDb db)
+    {
+        var sections = db.Sections.AsNoTracking().ToDictionary(x => x.Id);
+        foreach (var t in db.Tasks.AsNoTracking().ToList())
+        {
+            DateTime? at = t.Kind is TaskKind.OneOff or TaskKind.ToBuy
+                ? t.CompletedAt
+                : t.LastDoneOn?.ToDateTime(new TimeOnly(12, 0));
+            if (at is null) continue;
+            var due = t.Kind == TaskKind.Recurring ? t.PreviousDue
+                    : t.Kind == TaskKind.OneOff ? t.NextDue : null;
+            db.Completions.Add(BuildCompletion(t, t.SectionId is int sid ? sections.GetValueOrDefault(sid) : null,
+                at.Value, due, lastDone: null, backfilled: true));
+        }
+        db.SaveChanges();
+    }
+
+    /// <summary>Makes the history row for ticking <paramref name="t"/> at <paramref name="at"/>.</summary>
+    private static Completion BuildCompletion(TaskItem t, RecurringSection? section, DateTime at, DateOnly? due,
+        DateOnly? lastDone, bool backfilled)
+    {
+        var on = DateOnly.FromDateTime(at);
+        var finishes = t.Kind is TaskKind.OneOff or TaskKind.ToBuy;
+        return new Completion
+        {
+            TaskId = t.Id,
+            TaskTitle = t.Title,
+            Kind = t.Kind,
+            SectionId = t.Kind == TaskKind.Recurring ? section?.Id ?? t.SectionId : null,
+            SectionName = t.Kind == TaskKind.Recurring ? section?.Name : null,
+            RepeatText = t.Kind == TaskKind.Recurring ? section?.EveryText : null,
+            RepeatDays = t.Kind == TaskKind.Recurring
+                ? (section is null ? Schedule.PeriodDays(t.Frequency) : Schedule.PeriodDays(section)) : null,
+            Routine = t.Routine,
+            CompletedAt = at,
+            CompletedOn = on,
+            DueOn = due,
+            DaysLate = due is DateOnly d ? on.DayNumber - d.DayNumber : null,
+            TaskCreatedAt = t.CreatedAt,
+            DaysToFinish = finishes ? Math.Max(0, Math.Round((at - t.CreatedAt).TotalDays, 2)) : null,
+            DaysSinceLastDone = lastDone is DateOnly l ? on.DayNumber - l.DayNumber : null,
+            DurationMinutes = t.DurationMinutes,
+            TimesPushed = t.TimesPushed,
+            IsBackfilled = backfilled,
+        };
+    }
+
+    /// <summary>
+    /// Puts any recurring task without a section into the section matching its old frequency
+    /// (Weekly / Monthly / Daily), creating that section if needed. Runs on every start; does
+    /// nothing once everything has a section.
+    /// </summary>
+    private static void AssignSections(LifeOrganiserDb db)
+    {
+        var loose = db.Tasks.Where(t => t.Kind == TaskKind.Recurring && t.SectionId == null).ToList();
+        if (loose.Count == 0) return;
+        foreach (var t in loose)
+            t.SectionId = FindOrCreateSection(db, t.Frequency).Id;
+        db.SaveChanges();
+    }
+
+    /// <summary>A section for "weekly"/"monthly"/"daily": one with that name, else one with that repeat, else a new one.</summary>
+    private static RecurringSection FindOrCreateSection(LifeOrganiserDb db, Frequency frequency)
+    {
+        var (name, count, unit) = Schedule.DefaultSectionFor(frequency);
+        var all = db.Sections.Local.Concat(db.Sections.ToList()).Distinct().ToList();
+        var match = all.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase))
+                    ?? all.FirstOrDefault(s => s.IntervalCount == count && s.IntervalUnit == unit);
+        if (match is not null) return match;
+        match = new RecurringSection
+        {
+            Name = name, IntervalCount = count, IntervalUnit = unit,
+            SortOrder = frequency switch { Frequency.Daily => 0, Frequency.Weekly => 1, _ => 2 },
+        };
+        db.Sections.Add(match);
+        db.SaveChanges();
+        return match;
+    }
+
+    public void SetNotes(int id, string? notes)
+    {
+        using var db = _db();
+        var t = db.Tasks.Find(id);
+        if (t is null) return;
+        t.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        db.SaveChanges();
+    }
+
+    // ---------- Today ----------
+
+    public TodaySnapshot GetToday()
+    {
+        using var db = _db();
+        var today = Today;
+        var (routine, isNow) = Schedule.RoutineFor(TimeOnly.FromDateTime(_now()));
+
+        var open = db.Tasks.AsNoTracking()
+            .Where(t => t.Kind == TaskKind.Recurring || t.Kind == TaskKind.OneOff)
+            .Where(t => t.CompletedAt == null && t.NextDue != null && t.NextDue <= today)
+            .ToList();
+
+        // Things ticked today stay on the list (shown done) so progress is visible and a tick can be undone.
+        var startOfDay = today.ToDateTime(TimeOnly.MinValue);
+        var doneToday = db.Tasks.AsNoTracking()
+            .Where(t => (t.Kind == TaskKind.Recurring && t.LastDoneOn == today)
+                     || (t.Kind == TaskKind.OneOff && t.CompletedAt >= startOfDay && t.NextDue != null))
+            .ToList();
+
+        var overdue = open.Where(t => t.NextDue < today).OrderBy(t => t.NextDue).ThenBy(t => t.Title).ToList();
+        var dueToday = open.Where(t => t.NextDue == today)
+            .Concat(doneToday.Where(t => t.PreviousDue is null || t.PreviousDue >= today || t.Kind == TaskKind.OneOff))
+            .OrderBy(t => t.DurationMinutes ?? int.MaxValue).ThenBy(t => t.Title).ToList();
+        // Overdue items that were ticked today show in the overdue box as done.
+        overdue.AddRange(doneToday.Where(t => t.Kind == TaskKind.Recurring && t.PreviousDue < today));
+
+        var steps = db.Tasks.AsNoTracking()
+            .Where(t => t.Kind == TaskKind.RoutineStep && t.Routine == routine)
+            .OrderBy(t => t.SortOrder).ThenBy(t => t.Id).ToList();
+
+        var toBuy = db.Tasks.AsNoTracking()
+            .Where(t => t.Kind == TaskKind.ToBuy && t.CompletedAt == null)
+            .OrderBy(t => t.CreatedAt).ToList();
+
+        var newThoughts = db.Thoughts.Count(t => t.Status == ThoughtStatus.New);
+        var sections = db.Sections.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+
+        return new TodaySnapshot(overdue, dueToday, routine, isNow, steps, toBuy, newThoughts, sections);
+    }
+
+    /// <summary>Jobs that fit in the time you have: undated one-offs, plus recurring tasks due in the next week.</summary>
+    public IReadOnlyList<TaskItem> GetQuickWins(int maxMinutes, int take = 5)
+    {
+        using var db = _db();
+        var today = Today;
+        var weekAhead = today.AddDays(7);
+        return db.Tasks.AsNoTracking()
+            .Where(t => t.CompletedAt == null && t.DurationMinutes != null && t.DurationMinutes <= maxMinutes)
+            .Where(t => (t.Kind == TaskKind.OneOff && (t.NextDue == null || t.NextDue > today))
+                     || (t.Kind == TaskKind.Recurring && t.NextDue > today && t.NextDue <= weekAhead))
+            .OrderByDescending(t => t.DurationMinutes).ThenBy(t => t.NextDue)
+            .Take(take).ToList();
+    }
+
+    // ---------- Lists ----------
+
+    public IReadOnlyList<TaskItem> GetByKind(TaskKind kind, bool includeCompleted = false)
+    {
+        using var db = _db();
+        var q = db.Tasks.AsNoTracking().Where(t => t.Kind == kind);
+        if (!includeCompleted) q = q.Where(t => t.CompletedAt == null);
+        return q.OrderBy(t => t.SortOrder).ThenBy(t => t.NextDue).ThenBy(t => t.Title).ToList();
+    }
+
+    // ---------- Ticking things off ----------
+
+    /// <summary>Ticks a task and saves a history row for the Statistics pages.</summary>
+    public void Complete(int id)
+    {
+        using var db = _db();
+        var t = db.Tasks.Find(id);
+        if (t is null) return;
+        var today = Today;
+        var now = _now();
+        RecurringSection? section = null;
+        DateOnly? due;
+        var lastDone = t.LastDoneOn;
+        switch (t.Kind)
+        {
+            case TaskKind.Recurring:
+                if (t.LastDoneOn == today) return;
+                due = t.NextDue;
+                t.PreviousDue = t.NextDue;
+                t.LastDoneOn = today;
+                section = t.SectionId is null ? null : db.Sections.Find(t.SectionId);
+                t.NextDue = section is null ? Schedule.NextDue(t.Frequency, today) : Schedule.NextDue(section, today);
+                break;
+            case TaskKind.RoutineStep:
+                if (t.LastDoneOn == today) return;
+                due = null;
+                t.LastDoneOn = today;
+                break;
+            default:
+                if (t.CompletedAt is not null) return;
+                due = t.NextDue;
+                t.CompletedAt = now;
+                break;
+        }
+        db.Completions.Add(BuildCompletion(t, section, now, due, lastDone, backfilled: false));
+        t.TimesPushed = 0;
+        db.SaveChanges();
+    }
+
+    /// <summary>Unticks a task and removes the history row the tick made.</summary>
+    public void Uncomplete(int id)
+    {
+        using var db = _db();
+        var t = db.Tasks.Find(id);
+        if (t is null) return;
+        switch (t.Kind)
+        {
+            case TaskKind.Recurring:
+                if (t.LastDoneOn != Today) return;
+                t.NextDue = t.PreviousDue;
+                t.PreviousDue = null;
+                t.LastDoneOn = null;
+                break;
+            case TaskKind.RoutineStep:
+                t.LastDoneOn = null;
+                break;
+            default:
+                t.CompletedAt = null;
+                break;
+        }
+        var today = Today;
+        var last = db.Completions.Where(c => c.TaskId == id)
+            .OrderByDescending(c => c.CompletedAt).FirstOrDefault();
+        if (last is not null && (t.Kind is TaskKind.OneOff or TaskKind.ToBuy || last.CompletedOn == today))
+        {
+            t.TimesPushed = last.TimesPushed;
+            if (t.Kind == TaskKind.Recurring && last.DaysSinceLastDone is int gap)
+                t.LastDoneOn = today.AddDays(-gap);
+            db.Completions.Remove(last);
+        }
+        db.SaveChanges();
+    }
+
+    /// <summary>"Not today": push it to tomorrow.</summary>
+    public void PushToTomorrow(int id)
+    {
+        using var db = _db();
+        var t = db.Tasks.Find(id);
+        if (t is null) return;
+        t.NextDue = Today.AddDays(1);
+        t.TimesPushed++;
+        db.SaveChanges();
+    }
+
+    // ---------- Adding, editing, deleting ----------
+
+    /// <summary>Saves a parsed line. Returns a short confirmation, e.g. "Added to Recurring".</summary>
+    public string Add(ParsedEntry entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.Title)) return "";
+        using var db = _db();
+        if (entry.Kind == EntryKind.Thought)
+        {
+            db.Thoughts.Add(new Thought { Text = entry.Title, CreatedAt = _now() });
+            db.SaveChanges();
+            return "Saved to Thoughts";
+        }
+
+        var kind = entry.Kind switch
+        {
+            EntryKind.Recurring => TaskKind.Recurring,
+            EntryKind.ToBuy => TaskKind.ToBuy,
+            _ => TaskKind.OneOff,
+        };
+        RecurringSection? section = null;
+        if (kind == TaskKind.Recurring)
+        {
+            section = entry.SectionName is null
+                ? null
+                : db.Sections.FirstOrDefault(s => s.Name.ToLower() == entry.SectionName.ToLower());
+            section ??= FindOrCreateSection(db, entry.Frequency == Frequency.None ? Frequency.Weekly : entry.Frequency);
+        }
+        db.Tasks.Add(new TaskItem
+        {
+            Title = entry.Title,
+            Kind = kind,
+            SectionId = section?.Id,
+            Frequency = kind == TaskKind.Recurring ? entry.Frequency : Frequency.None,
+            DurationMinutes = entry.DurationMinutes,
+            NextDue = entry.Due,
+            CreatedAt = _now(),
+        });
+        db.SaveChanges();
+        return kind switch
+        {
+            TaskKind.Recurring => $"Added to {section!.Name}",
+            TaskKind.ToBuy => "Added to To buy",
+            _ => "Added to One-offs",
+        };
+    }
+
+    public void AddRoutineStep(Routine routine, string title)
+    {
+        if (string.IsNullOrWhiteSpace(title) || routine == Routine.None) return;
+        using var db = _db();
+        var next = db.Tasks.Where(t => t.Kind == TaskKind.RoutineStep && t.Routine == routine)
+            .Select(t => (int?)t.SortOrder).Max() ?? 0;
+        db.Tasks.Add(new TaskItem
+        {
+            Title = title.Trim(), Kind = TaskKind.RoutineStep, Routine = routine,
+            SortOrder = next + 1, CreatedAt = _now(),
+        });
+        db.SaveChanges();
+    }
+
+    public IReadOnlyList<TaskItem> GetRoutineSteps(Routine routine)
+    {
+        using var db = _db();
+        return db.Tasks.AsNoTracking()
+            .Where(t => t.Kind == TaskKind.RoutineStep && t.Routine == routine)
+            .OrderBy(t => t.SortOrder).ThenBy(t => t.Id).ToList();
+    }
+
+    public void Update(TaskItem changed)
+    {
+        using var db = _db();
+        var t = db.Tasks.Find(changed.Id);
+        if (t is null) return;
+        t.Title = changed.Title.Trim();
+        t.DurationMinutes = changed.DurationMinutes;
+        t.Frequency = changed.Frequency;
+        t.SectionId = changed.SectionId;
+        t.NextDue = changed.NextDue;
+        db.SaveChanges();
+    }
+
+    public void Delete(int id)
+    {
+        using var db = _db();
+        var t = db.Tasks.Find(id);
+        if (t is null) return;
+        db.Tasks.Remove(t);
+        db.SaveChanges();
+    }
+
+    // ---------- Recurring sections ----------
+
+    public IReadOnlyList<RecurringSection> GetSections()
+    {
+        using var db = _db();
+        return db.Sections.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+    }
+
+    /// <summary>Parses a typed line, recognising section names at the start.</summary>
+    public ParsedEntry Parse(string text, EntryKind plainTextKind) =>
+        QuickParser.Parse(text, Today, plainTextKind, GetSections().Select(s => s.Name));
+
+    public RecurringSection AddSection(string name, int count, IntervalUnit unit)
+    {
+        using var db = _db();
+        var section = new RecurringSection
+        {
+            Name = name.Trim(), IntervalCount = Math.Max(1, count), IntervalUnit = unit,
+            SortOrder = (db.Sections.Select(s => (int?)s.SortOrder).Max() ?? 0) + 1,
+        };
+        db.Sections.Add(section);
+        db.SaveChanges();
+        return section;
+    }
+
+    /// <summary>Renames or changes a section's repeat. Tasks keep their due dates; the new repeat applies from their next tick.</summary>
+    public void UpdateSection(int id, string name, int count, IntervalUnit unit)
+    {
+        using var db = _db();
+        var s = db.Sections.Find(id);
+        if (s is null) return;
+        s.Name = name.Trim();
+        s.IntervalCount = Math.Max(1, count);
+        s.IntervalUnit = unit;
+        db.SaveChanges();
+    }
+
+    /// <summary>Deletes a section. Its tasks move to <paramref name="moveTasksTo"/>, or are deleted when that is null.</summary>
+    public void DeleteSection(int id, int? moveTasksTo)
+    {
+        using var db = _db();
+        var s = db.Sections.Find(id);
+        if (s is null) return;
+        var tasks = db.Tasks.Where(t => t.SectionId == id).ToList();
+        if (moveTasksTo is int target && target != id && db.Sections.Any(x => x.Id == target))
+            foreach (var t in tasks) t.SectionId = target;
+        else
+            db.Tasks.RemoveRange(tasks);
+        db.Sections.Remove(s);
+        db.SaveChanges();
+    }
+
+    public int CountTasksInSection(int id)
+    {
+        using var db = _db();
+        return db.Tasks.Count(t => t.SectionId == id);
+    }
+
+    // ---------- History ----------
+
+    /// <summary>Every saved tick, oldest first. Used by <see cref="StatsCalculator"/>.</summary>
+    public IReadOnlyList<Completion> GetCompletions()
+    {
+        using var db = _db();
+        return db.Completions.AsNoTracking().OrderBy(c => c.CompletedAt).ToList();
+    }
+
+    // ---------- Thoughts ----------
+
+    public IReadOnlyList<Thought> GetThoughts(ThoughtStatus status)
+    {
+        using var db = _db();
+        return db.Thoughts.AsNoTracking().Where(t => t.Status == status)
+            .OrderByDescending(t => t.CreatedAt).ToList();
+    }
+
+    public void SetThoughtStatus(int id, ThoughtStatus status)
+    {
+        using var db = _db();
+        var t = db.Thoughts.Find(id);
+        if (t is null) return;
+        t.Status = status;
+        db.SaveChanges();
+    }
+
+    /// <summary>Turns a thought into a task (or a to-buy item) and removes it from Thoughts.</summary>
+    public string ConvertThought(int id, EntryKind kind)
+    {
+        using var db = _db();
+        var thought = db.Thoughts.Find(id);
+        if (thought is null) return "";
+        var parsed = QuickParser.Parse(thought.Text, Today, kind);
+        if (parsed.Kind == EntryKind.Thought) parsed = parsed with { Kind = kind };
+        if (kind == EntryKind.ToBuy) parsed = parsed with { Kind = EntryKind.ToBuy, Frequency = Frequency.None };
+        db.Thoughts.Remove(thought);
+        db.SaveChanges();
+        return Add(parsed);
+    }
+
+}
